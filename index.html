@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Top Leven Pubgolf</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Pubgolf door Amsterdam met Top Leven. Negen kroegen, teams van twee."><meta name="theme-color" content="#93b1ff">
+<meta name="apple-mobile-web-app-title" content="Pubgolf">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="leaflet.css"><link rel="preload" href="dela.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css">
+</head><body>
+<div id="air" aria-hidden="true"></div><div id="net" hidden></div><canvas id="liq" aria-hidden="true"></canvas>
+<main id="app"></main>
+<section id="mapview" hidden><div id="map"></div><img id="mapdop" src="dop.png" alt=""><div id="mapcard"></div></section>
+<nav id="tabs" hidden>
+ <button data-tab="spelen">Spelen</button><button data-tab="kaart">Kaart</button><button data-tab="stand">Stand</button>
+</nav>
+<div id="full" hidden></div>
+<script src="config.js"></script><script src="supabase.js"></script><script src="leaflet.js"></script>
+<script src="liquid.js"></script><script src="store.js"></script><script src="app.js"></script>
+</body></html>
