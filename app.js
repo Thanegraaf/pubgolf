@@ -18,7 +18,7 @@ const GAMES = {
  roulette:{n:"Rondje roulette",u:"Kies rood of zwart en draai één keer. Verlies je, dan krijg je 1 strafpunt."},
  chwazi:{n:"Chwazi-toernooi",u:"Iedereen legt twee vingers op het scherm. De vinger die als laatste overblijft, wint. De rest krijgt 1 strafpunt."}};
 const KAART = "kaart.png", DOP = "dop.png";
-const MISS = 3; // punten voor een overgeslagen of ontbrekende hole
+const MISS = 3; // strafpunten als een score ontbreekt
 const $ = s => document.querySelector(s), S = Store.S;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const num = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
@@ -40,7 +40,8 @@ function teams() {
 }
 const myTeam = () => teams().find(t => t.m.includes(me));
 const pulls = (p, h) => S[`score:${p}:${h}`]?.n;
-const pts = n => n === 0 ? MISS : n; // 0 = overgeslagen
+const extra = (p, h) => !!S[`score:${p}:${h}`]?.s; // zelf ingevuld bij Anders / strafpunten
+const pts = n => n === 0 ? MISS : n; // 0 komt alleen nog voor in oude testspellen
 // mini:h bevat de hele uitslag. Wie als eerste vastzet, legt hem vast (once in de opslag). Alleen die speler kan hem corrigeren.
 const game = h => HOLES[h - 1].g, after = h => ["rechts", "splitg"].includes(game(h)); // deze twee speel je tijdens het drinken
 const res = h => S["mini:" + h] || {}, fixed = h => !game(h) || !!res(h).by;
@@ -111,7 +112,7 @@ function start() {
     ${ps.length ? `<button class="link" data-ask="wie">Ik had mijn naam al ingevuld</button>` : ""}</div>`;
 }
 function late() {
-  return `<div class="start">${fit("Teams zijn al gemaakt")}<p>Sluit aan bij een team. De app rekent de teamscore dan om naar twee spelers.</p>
+  return `<div class="start">${fit("Teams zijn al gemaakt")}<p>Sluit aan bij een team. De app rekent de teamscore dan om naar twee spelers.${done() ? ` Je krijgt ${MISS} strafpunten per hole die je hebt gemist.` : ""}</p>
     <div class="names pick">${teams().map(t => `<button data-late="${t.id}">${esc(t.name)}</button>`).join("")}</div></div>`;
 }
 const isBot = p => TEST && /^bot\d$/.test(p);
@@ -173,6 +174,7 @@ function mini(h) {
   return `<section class="mini">${fit(g.n, "h2")}<p>${g.u}</p>${foto}${b}</section>`;
 }
 let edit = null, scene = "";
+let anders = 6; // aantal bij Anders / strafpunten
 const eerst = h => !after(h) && !fixed(h); // eerst de minigame, dan pas drinken
 const vol = h => !eerst(h) && (pulls(me, h) == null || edit === h);
 function spelen() {
@@ -182,13 +184,14 @@ function spelen() {
   if (eerst(h)) return `${strip}<header class="hole metdop"><img src="${DOP}" alt="">${fit(H.p)}${adres}${esc(H.a)}</a><p>Eerst de minigame. Daarna schenkt de app je ${esc(H.d.toLowerCase())} in.</p></header>${mini(h)}`;
   if (vol(h)) return `${strip}<div class="glas" data-k="${H.k}"><div>${fit(H.l || H.d, "h1", "drank")}${adres}${esc(H.p)}, ${esc(H.a)}</a>
     ${h === 9 ? `<p>Kies zelf welk speciaalbier.</p>` : ""}${game(h) && after(h) ? `<p class="regel"><b>${GAMES[H.g].n}.</b> ${GAMES[H.g].v}</p>` : ""}</div>
-    <div class="teller"><p>In hoeveel keer was je glas leeg?</p><div class="score">${[1, 2, 3, 4, 5].map(x => `<button data-score="${h}|${x}" aria-pressed="${n === x}" aria-label="${x} keer">${x}</button>`).join("")}<button class="skip" data-score="${h}|0" aria-pressed="${n === 0}">Overslaan<small>3 punten</small></button></div></div></div>`;
-  return `${strip}<header class="uitslag">${dop(H.p, H.d.replace(" naar keuze", ""), n ? `<text class="cijfer" x="150" y="191" text-anchor="middle">${n}</text>` : `<text class="over" x="150" y="156" text-anchor="middle">overgeslagen</text>`)}
+    <div class="teller">${ask === "anders" ? `<p>Hoeveel punten krijg je voor deze hole?</p><div class="step"><button data-anders="-1" aria-label="Eén punt minder">−</button><b aria-live="polite">${anders}</b><button data-anders="1" aria-label="Eén punt meer">+</button></div><button class="big" data-score="${h}|${anders}|1">Geef mij ${anders} ${anders === 1 ? "punt" : "punten"}</button><button class="link" data-ask="">Terug</button>`
+      : `<p>In hoeveel keer was je glas leeg?</p><div class="score">${[1, 2, 3, 4, 5].map(x => `<button data-score="${h}|${x}" aria-pressed="${n === x && !extra(me, h)}" aria-label="${x} keer">${x}</button>`).join("")}<button class="skip" data-ask="anders" aria-pressed="${n != null && extra(me, h)}">Anders<small>strafpunten</small></button></div>`}</div></div>`;
+  return `${strip}<header class="uitslag">${dop(H.p, H.d.replace(" naar keuze", ""), `<text class="cijfer" x="150" y="191" text-anchor="middle">${pts(n)}</text>`)}
     <h1>${pts(n)} ${pts(n) === 1 ? "punt" : "punten"} voor jou</h1><button class="link" data-edit="${h}">Score wijzigen</button></header>
    ${mini(h)}
    <section class="mates">${mates.map(p => `<p>${esc(player(p).name)} ${pulls(p, h) == null ? "heeft nog niets ingevuld" : "heeft " + pts(pulls(p, h)) + (pts(pulls(p, h)) === 1 ? " punt" : " punten")}</p>`).join("")}
     <p class="hint">${miss.length ? "Wacht op " + esc(miss.map(p => player(p).name).join(", ")) + "." : fixed(h) ? "Iedereen heeft deze hole ingevuld." : "Nu nog de uitslag van de minigame."}</p>
-    ${n != null && miss.length ? (ask === "skip" ? `<div class="confirm"><p>Doet iemand niet meer mee of is een telefoon leeg? Sla hem deze hole over, dat telt als ${MISS} punten.</p>${miss.map(p => `<button class="sec" data-skipfor="${h}|${esc(p)}">Sla ${esc(player(p).name)} over</button>`).join("")}<button class="link" data-ask="">Terug</button></div>` : `<button class="link" data-ask="skip">Iemand kan niet invullen</button>`) : ""}
+    ${n != null && miss.length ? (ask === "skip" ? `<div class="confirm"><p>Doet iemand niet meer mee of is een telefoon leeg? Dan krijgt die speler ${MISS} strafpunten voor deze hole.</p>${miss.map(p => `<button class="sec" data-skipfor="${h}|${esc(p)}">${MISS} strafpunten voor ${esc(player(p).name)}</button>`).join("")}<button class="link" data-ask="">Terug</button></div>` : `<button class="link" data-ask="skip">Iemand kan niet invullen</button>`) : ""}
     ${h < 9 && n != null ? `<button class="big" ${h < k ? `data-hole="${h + 1}"` : "disabled"}>${h < k ? `Naar hole ${h + 1}` : `Hole ${h + 1} is nog dicht`}</button>` : h === 9 && n != null ? `<button class="big" data-tab="stand">Naar de stand</button>` : ""}</section>`;
 }
 function chart(k) {
@@ -212,7 +215,7 @@ function stand() {
    ${r.map(t => t.m.map(p => `<tr><th scope="row">${esc(player(p).name)}</th>${HOLES.map((_, i) => { const n = pulls(p, i + 1), o = own(p, i + 1); return `<td>${n == null ? "" : pts(n)}${o ? `<small>${sgn(o)}</small>` : ""}</td>` }).join("")}</tr>`).join("") + `<tr class="sum"><th scope="row">Team</th>${HOLES.map((_, i) => `<td>${i < k ? num(teamHole(t, i + 1)) : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
    <p class="hint">Klein staat wat je zelf won of verloor bij een minigame. Teampunten zitten in de teamregel.</p></section>
    ${S.finale ? `<button class="big" data-full="prijs">Bekijk de prijsuitreiking</button><button class="sec" data-full="wrap">Bekijk jouw Wrapped</button>`
-     : any9 ? (ask === "finale" ? `<section class="confirm"><p>${open.length ? `${esc(open.map(p => player(p).name).join(", "))} ${open.length > 1 ? "missen" : "mist"} nog een score. Een lege hole telt als ${MISS} punten. ` : ""}${fixed(9) ? "" : "De uitslag van de minigame bij hole 9 ontbreekt nog. "}De prijsuitreiking start op alle telefoons en je kunt dit niet terugdraaien.</p><button class="big" data-finale>Start de prijsuitreiking</button><button class="link" data-ask="">Nog niet</button></section>` : `<button class="big" data-ask="finale">Naar de prijsuitreiking</button>`) : ""}
+     : any9 ? (ask === "finale" ? `<section class="confirm"><p>${open.length ? `${esc(open.map(p => player(p).name).join(", "))} ${open.length > 1 ? "missen" : "mist"} nog een score. Een lege hole telt als ${MISS} strafpunten. ` : ""}${fixed(9) ? "" : "De uitslag van de minigame bij hole 9 ontbreekt nog. "}De prijsuitreiking start op alle telefoons en je kunt dit niet terugdraaien.</p><button class="big" data-finale>Start de prijsuitreiking</button><button class="link" data-ask="">Nog niet</button></section>` : `<button class="big" data-ask="finale">Naar de prijsuitreiking</button>`) : ""}
    <button class="link" data-photo>Teamfoto ${S["photo:team:" + myTeam().id] ? "wijzigen" : "maken"}</button>`;
 }
 
@@ -290,7 +293,7 @@ function prijs() {
 /* ---------- wrapped ---------- */
 function facts() {
   const t = myTeam(), k = 9, P = p => HOLES.map((_, i) => pts(pulls(p, i + 1) ?? MISS)), mine = P(me), sum = a => a.reduce((x, y) => x + y, 0);
-  const real = HOLES.map((_, i) => pulls(me, i + 1)), ads = real.filter(n => n === 1).length;
+  const real = HOLES.map((_, i) => pulls(me, i + 1)), ads = real.filter((n, i) => n === 1 && !extra(me, i + 1)).length;
   const mn = HOLES.map((_, i) => own(me, i + 1)), pen = sum(mn.filter(x => x > 0));
   const lost = mn.map((x, i) => x > 0 ? GAMES[HOLES[i].g].n : null).filter(Boolean);
   const max = Math.max(...mine), min = Math.min(...mine), w = mine.lastIndexOf(max), b = mine.indexOf(min);
@@ -308,7 +311,7 @@ function wrap(ix = 0) {
   const first = f.ranks.indexOf(1), lostAt = f.ranks.findIndex((r, i) => i && r > 1 && f.ranks[i - 1] === 1);
   const sl = [
     ["aperol", `${embleem}${fit(player(me).name + ", dit was jouw pubgolf")}`],
-    ["vaasje", `<p>Je leegde je glazen in</p><b class="huge">${f.tot}</b><p>keer. Daarmee sta je op plek ${f.pos} van ${f.n} spelers.</p>`],
+    ["vaasje", `<p>Met drinken haalde je</p><b class="huge">${f.tot}</b><p>punten. Daarmee sta je op plek ${f.pos} van ${f.n} spelers.</p>`],
     ["guinness", `<p>In één keer leeg</p><b class="huge">${f.ads}</b><p>van de 9 glazen</p>${bars}`],
     ["speciaal", f.max > f.min ? `<p>Je beste hole, ${f.min} ${f.min === 1 ? "punt" : "punten"} met ${esc(HOLES[f.b].d.toLowerCase())}</p>${fit(HOLES[f.b].p)}<p class="lucht">Je slechtste hole, ${f.max} punten met ${esc(HOLES[f.w].d.toLowerCase())}</p>${fit(HOLES[f.w].p, "h2")}` : `<p>Elke hole hetzelfde</p><b class="huge">${f.min}</b><p>Geen beste en geen slechtste hole. Dat lukt bijna niemand.</p>`],
     ...(f.mates.length ? [["wijn", `<p>Wie droeg het duo?</p>${fit(Math.abs(diff) < .05 ? "Jullie allebei" : diff < 0 ? "Jij" : f.mates.map(p => player(p).name).join(" en "))}<div class="duo"><div><b>${f.tot}</b><span>${nm}</span></div><div><b>${num(f.ms)}</b><span>${mate}</span></div></div><p>${Math.abs(diff) < .05 ? "Precies even veel punten." : `Het verschil was ${num(Math.abs(diff))} ${Math.abs(diff) === 1 ? "punt" : "punten"}.`}</p>`]] : []),
@@ -395,11 +398,11 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset, top = () => scrollTo(0, 0);
   if ("ask" in d) { ask = d.ask || null; document.activeElement?.blur(); return render() }
   if (d.iam) return setMe(d.iam);
-  if (d.late) { // wie later komt, krijgt gemiste holes als overgeslagen, zodat niets opnieuw op slot gaat
-    const k = done(); for (let h = 1; h <= k; h++) Store.put(`score:${me}:${h}`, { n: 0 });
+  if (d.late) { // wie later komt, krijgt strafpunten voor gemiste holes, zodat niets opnieuw op slot gaat
+    const k = done(); for (let h = 1; h <= k; h++) Store.put(`score:${me}:${h}`, { n: MISS, s: 1 });
     return Store.put("player:" + me, { ...player(me), team: +d.late });
   }
-  if (d.skipfor) { const [h, p] = d.skipfor.split("|"); if (pulls(p, h) == null) Store.put(`score:${p}:${h}`, { n: 0 }); if (!missing(+h).length) { ask = null; render() } return }
+  if (d.skipfor) { const [h, p] = d.skipfor.split("|"); if (pulls(p, h) == null) Store.put(`score:${p}:${h}`, { n: MISS, s: 1 }); if (!missing(+h).length) { ask = null; render() } return }
   if (d.klaar) { ask = null; return Store.put("klaar:" + me, { ok: d.klaar === "1" }) }
   if (d.weg) { ask = null; return Store.put("player:" + d.weg, { ...S["player:" + d.weg], weg: 1 }) }
   if ("spin" in d) {
@@ -413,10 +416,11 @@ document.addEventListener("click", e => {
   if ("photo" in d) return shoot("photo:team:" + myTeam().id, 1);
   if (d.tab) { tab = d.tab; edit = null; fix = 0; busy = false; ask = null; if (tab === "kaart") sel = null; render(); return top() }
   if (d.hole) { hole = +d.hole; ask = edit = null; fix = 0; busy = false; tab = "spelen"; render(); return top() }
-  if (d.edit) { edit = +d.edit; hole = edit; render(); return top() }
+  if (d.anders) { anders = Math.max(1, Math.min(20, anders + +d.anders)); return render() }
+  if (d.edit) { ask = null; edit = +d.edit; anders = extra(me, edit) ? pulls(me, edit) : 6; hole = edit; render(); return top() }
   if (d.score) { // het glas loopt leeg in evenveel slokken als je score
-    const [h, n] = d.score.split("|").map(Number); hole = h; edit = null; busy = true; top();
-    Store.put(`score:${me}:${h}`, { n }); Liq.drain(n || 1).then(() => { if (scene === "leeg") busy = false }); return;
+    const [h, n, x] = d.score.split("|").map(Number); hole = h; edit = null; ask = null; anders = 6; busy = true; top();
+    Store.put(`score:${me}:${h}`, x ? { n, s: 1 } : { n }); Liq.drain(x ? 1 : n).then(() => { if (scene === "leeg") busy = false }); return;
   }
   const kladje = (h, f) => {
     if (!mijn(h)) return; const o = draft(h); f(o); o.at = Date.now(); Store.wr("kladje:" + h, o);
