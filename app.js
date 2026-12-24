@@ -24,6 +24,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0)
 const num = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
 const sgn = n => (n > 0 ? "+" : "") + num(n);
 const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const TEST = /^test/i.test(Store.game); // alleen ?spel=test...: testspelers en een balk bovenin. Het echte spel merkt hier niets van.
 let me = Store.rd("me", null), tab = "spelen", hole = null, full = null, ask = null;
 
 /* ---------- gegevens ---------- */
@@ -113,6 +114,7 @@ function late() {
   return `<div class="start">${fit("Teams zijn al gemaakt")}<p>Sluit aan bij een team. De app rekent de teamscore dan om naar twee spelers.</p>
     <div class="names pick">${teams().map(t => `<button data-late="${t.id}">${esc(t.name)}</button>`).join("")}</div></div>`;
 }
+const isBot = p => TEST && /^bot\d$/.test(p);
 const gereed = p => !!S["klaar:" + p]?.ok;
 function lobby() {
   const ps = players(), nog = ps.filter(p => !gereed(p.id)), ik = gereed(me), n = Math.max(1, Math.floor(ps.length / 2));
@@ -124,7 +126,8 @@ function lobby() {
   else if (nog.length) b = `<button class="big" disabled>Wacht op ${nog.length === 1 ? esc(nog[0].name) : nog.length + " spelers"}</button><button class="link" data-ask="weg">Iemand doet niet mee</button><button class="link" data-klaar="0">Toch nog niet gereed</button>`;
   else if (ask === "spin") b = `<p>Staan alle ${ps.length} spelers in de lijst? Het rad maakt ${n} ${n === 1 ? "team" : "teams"}. Daarna staan de teams vast.</p><button class="big" data-spin>Ja, draai het rad</button><button class="link" data-ask="">Nog even wachten</button>`;
   else b = `<button class="big" data-ask="spin">Draai het rad</button><button class="link" data-klaar="0">Toch nog niet gereed</button>`;
-  return `<div class="start">${fit("Wie is er al?")}${lijst}${b}</div>`;
+  const bots = TEST && !ps.some(p => isBot(p.id)) ? `<p class="lucht">Test je alleen? Testspelers drukken zelf op gereed en vullen na jou hun score in.</p><button class="sec" data-bots="5">Voeg 5 testspelers toe</button><button class="link" data-bots="6">Of 6, dan krijg je een team van 3</button>` : "";
+  return `<div class="start">${fit("Wie is er al?")}${lijst}${b}${bots}</div>`;
 }
 function photoStep() {
   const t = myTeam(), has = S["photo:team:" + t.id];
@@ -159,7 +162,7 @@ function mini(h) {
     else if (id === "splitg") b = P.map(p => row(nm(p), kies(G, "g." + p, d.g?.[p] || "nee"), pic(p))).join("");
     else if (id === "roulette") b = P.map(p => row(nm(p), kies(R, "rl." + p, d.rl?.[p]))).join("");
     else b = `<p><b>Wie won?</b></p><div class="names pick">${P.map(p => `<button data-set="${h}|win|${esc(p)}" aria-pressed="${d.win === p}">${esc(nm(p))}</button>`).join("")}</div>`;
-    b += `<button class="big" data-lock="${h}" ${compleet(h) ? "" : "disabled"}>${compleet(h) ? "Zet de uitslag vast" : "Nog niet alles ingevuld"}</button>${vast ? "" : `<p class="hint">${wie ? "Jij vult in. De rest kijkt live mee en kan niets wijzigen." : "Wie als eerste iets aantikt, vult in voor iedereen. De rest kijkt dan live mee."}</p>`}`;
+    b += `<button class="big" data-lock="${h}" ${compleet(h) ? "" : "disabled"}>${compleet(h) ? "Zet de uitslag vast" : "Nog niet alles ingevuld"}</button>${vast ? "" : `<p class="hint">${wie ? "Jij vult in. De rest kijkt live mee en kan niets wijzigen." : "Wie als eerste iets aantikt, vult in voor iedereen. De rest kijkt dan live mee."}</p>${!wie && Store.rd("bots", 0) && P.some(isBot) ? `<button class="link" data-botmini="${h}">Laat een testspeler dit invullen</button>` : ""}`}`;
   } else {
     const val = a => a ? `${a[0]}, ${a[1]}` : "nog niets", L = (l, v, x = "") => `<li><span>${esc(l)}</span><b>${v}</b>${x}</li>`, tijd = d.ed && new Date(d.ed).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
     b = `<ul class="uit">${g.team ? teams().map(t => L(t.name, val(PL[d.pl?.[t.id]]))).join("") : P.map(p => id === "chwazi" ? L(nm(p), !d.win ? "nog niets" : p === d.win ? "Winnaar, 0" : "+1") : L(nm(p), id === "rechts" ? (d.pen?.[p] ? "+" + d.pen[p] : "0") : val(id === "splitg" ? G[d.g?.[p] || "nee"] : R[d.rl?.[p]]), pic(p))).join("")}</ul>
@@ -357,8 +360,9 @@ let lastHtml = "";
 function render() {
   if (Store.isOpen() && me) deelKlad();
   const st = Store.status(), N = $("#net");
-  N.hidden = !(Store.demo || !st.online || st.wait > 0 && !st.online);
-  N.textContent = Store.demo ? "Oefenmodus. Scores blijven op deze telefoon." : st.wait ? "Geen verbinding. Je score staat klaar en gaat vanzelf mee." : "Geen verbinding. Ik probeer het opnieuw.";
+  const proef = TEST && st.online; N.hidden = !(Store.demo || proef || !st.online);
+  if (proef) { if (!N.querySelector("button")) N.innerHTML = 'Testspel <button data-nieuw class="nieuw">Opnieuw beginnen</button>' }
+  else N.textContent = Store.demo ? "Oefenmodus. Scores blijven op deze telefoon." : st.wait ? "Geen verbinding. Je score staat klaar en gaat vanzelf mee." : "Geen verbinding. Ik probeer het opnieuw.";
   const inGame = me && player(me) && myTeam();
   if (inGame && !Store.rd("spun", 0) && !full) {
     if (S.spin.order.includes(me) && Date.now() - S.spin.at < 6e5) return wheel(); Store.wr("spun", 1);
@@ -433,4 +437,32 @@ document.addEventListener("click", e => {
   if ("share" in d) return share();
 });
 setInterval(() => { if (!document.hidden && !full && Store.isOpen() && tab === "spelen") render() }, 2e4);
+/* ---------- testspelers, alleen bij ?spel=test ---------- */
+function botStap() { // één handeling per keer, alleen op de telefoon die de testspelers toevoegde
+  if (!Store.isOpen() || !Store.rd("bots", 0)) return;
+  const rnd = n => Math.floor(Math.random() * n), wacht = players().find(p => isBot(p.id) && !gereed(p.id));
+  if (wacht) return Store.put("klaar:" + wacht.id, { ok: true });
+  if (!S.spin) return;
+  const h = openTo(), bot = bezig(h), id = game(h), P = inTeam(), leeg = missing(h);
+  if (id && isBot(bot) && !fixed(h)) { // vult de minigame stap voor stap in, zodat jij kunt meekijken
+    const o = kopie(S["klad:" + h]), T = teams(), zet = f => { f(); o.at = Date.now(); Store.put("klad:" + h, o) };
+    const lijst = GAMES[id].team ? T.map(t => t.id) : id === "chwazi" ? ["win"] : P, vak = { rechts: "pen", splitg: "g", roulette: "rl" }[id] || "pl";
+    const nu = lijst.find(k => (id === "chwazi" ? o.win : o[vak]?.[k]) == null);
+    if (nu != null) return zet(() => {
+      if (id === "chwazi") return o.win = P[rnd(P.length)];
+      (o[vak] ??= {})[nu] = GAMES[id].team ? (nu === T[0].id ? "best" : nu === T.at(-1).id ? "last" : "mid") : id === "rechts" ? rnd(3) : id === "splitg" ? ["nee", "mis", "ja"][rnd(3)] : ["gewonnen", "verloren"][rnd(2)];
+    });
+    delete o.at; return Store.put("mini:" + h, { ...o, by: bot }, true);
+  }
+  if (leeg.length && !leeg.some(p => !isBot(p))) Store.put(`score:${leeg[0]}:${h}`, { n: 1 + rnd(3) }); // eerst de echte spelers
+}
+if (TEST) {
+  document.addEventListener("click", e => {
+    const d = e.target.closest("button")?.dataset; if (!d) return;
+    if (d.bots) { Store.wr("bots", 1); ["Bram", "Koen", "Lars", "Daan", "Joep", "Sjoerd"].slice(0, +d.bots).forEach((n, i) => Store.put("player:bot" + i, { name: n + " (test)", at: Date.now() + i })) }
+    if (d.botmini && !bezig(+d.botmini)) Store.put("bezig:" + d.botmini, { p: inTeam().find(isBot), at: Date.now() }, true);
+    if ("nieuw" in d) location.search = "?spel=test-" + Date.now().toString(36);
+  });
+  setInterval(botStap, 1100);
+}
 Store.start(render);
