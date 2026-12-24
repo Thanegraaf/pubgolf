@@ -137,11 +137,18 @@ const openTo = () => Math.min(9, done() + 1); // hoogste hole die open is
 function curHole() { const k = openTo(); for (let h = 1; h <= k; h++) if (pulls(me, h) == null) return h; return k }
 function seg(items) { return `<div class="seg">${items.map(([l, attr, on, sub]) => `<button ${attr} aria-pressed="${!!on}">${esc(l)}${sub ? `<small>${esc(sub)}</small>` : ""}</button>`).join("")}</div>` }
 let fix = 0; // hole waarvan ik mijn eigen uitslag aanpas
-const drafts = {}, draft = h => fix === h || !fixed(h) ? drafts[h] ??= Store.rd("kladje:" + h, null) || (fixed(h) ? JSON.parse(JSON.stringify(res(h))) : {}) : res(h);
+// bezig:h zegt wie invult. Zodra iemand begint, kan de rest alleen nog meekijken (klad:h, live).
+const bezig = h => S["bezig:" + h]?.p, kopie = o => JSON.parse(JSON.stringify(o || {})), WACHT = 12e4;
+const drafts = {}, mijn = h => fix === h || !fixed(h) && (!bezig(h) || bezig(h) === me);
+const draft = h => fixed(h) && fix !== h ? res(h) : mijn(h) ? drafts[h] ??= Store.rd("kladje:" + h, null) || kopie(fixed(h) ? res(h) : S["klad:" + h]) : S["klad:" + h] || {};
+const stil = h => Date.now() - Math.max(S["bezig:" + h]?.at || 0, S["klad:" + h]?.at || 0) > WACHT; // invuller doet al 2 minuten niets
+function deelKlad() { // stuur mijn invoer door zodra vaststaat dat ik de invuller ben
+  for (let h = 2; h <= 9; h++) if (bezig(h) === me && !fixed(h) && drafts[h]?.at && drafts[h].at !== S["klad:" + h]?.at) return Store.put("klad:" + h, kopie(drafts[h]));
+}
 const compleet = h => { const g = game(h), d = draft(h); return GAMES[g].team ? teams().every(t => d.pl?.[t.id]) : g === "roulette" ? inTeam().every(p => d.rl?.[p]) : g === "chwazi" ? !!d.win : true };
 function mini(h) {
   const id = game(h); if (!id) return "";
-  const g = GAMES[id], vast = fixed(h), d = draft(h), mine = res(h).by === me, open = !vast || (mine && fix === h), n = teams().length, nm = p => player(p)?.name || "iemand", P = inTeam();
+  const g = GAMES[id], vast = fixed(h), d = draft(h), mine = res(h).by === me, open = mijn(h), wie = bezig(h), n = teams().length, nm = p => player(p)?.name || "iemand", P = inTeam();
   const PL = { best: ["Beste", "0"], mid: ["Midden", "+1"], last: ["Laatste", n > 2 ? "+2" : "+1"] }, G = { nee: ["Niet mee", "0"], mis: ["Mislukt", "0"], ja: ["Gelukt", "−3"] }, R = { gewonnen: ["Gewonnen", "0"], verloren: ["Verloren", "+1"] };
   const pic = p => id === "splitg" && S["photo:g:" + p] ? `<img class="gphoto" src="${esc(S["photo:g:" + p].src)}" alt="Guinness van ${esc(nm(p))}">` : "";
   const row = (l, b, x = "") => `<div class="row"><span>${esc(l)}</span>${b}${x}</div>`, kies = (o, attr, v) => seg(Object.entries(o).filter(([k]) => k !== "mid" || n > 2).map(([k, a]) => [a[0], `data-set="${h}|${attr}|${k}"`, v === k, a[1]]));
@@ -152,11 +159,12 @@ function mini(h) {
     else if (id === "splitg") b = P.map(p => row(nm(p), kies(G, "g." + p, d.g?.[p] || "nee"), pic(p))).join("");
     else if (id === "roulette") b = P.map(p => row(nm(p), kies(R, "rl." + p, d.rl?.[p]))).join("");
     else b = `<p><b>Wie won?</b></p><div class="names pick">${P.map(p => `<button data-set="${h}|win|${esc(p)}" aria-pressed="${d.win === p}">${esc(nm(p))}</button>`).join("")}</div>`;
-    b += `<button class="big" data-lock="${h}" ${compleet(h) ? "" : "disabled"}>${compleet(h) ? "Zet de uitslag vast" : "Nog niet alles ingevuld"}</button>${vast ? "" : `<p class="hint">Eén iemand vult dit in. Na vastzetten kan niemand anders het nog wijzigen.</p>`}`;
+    b += `<button class="big" data-lock="${h}" ${compleet(h) ? "" : "disabled"}>${compleet(h) ? "Zet de uitslag vast" : "Nog niet alles ingevuld"}</button>${vast ? "" : `<p class="hint">${wie ? "Jij vult in. De rest kijkt live mee en kan niets wijzigen." : "Wie als eerste iets aantikt, vult in voor iedereen. De rest kijkt dan live mee."}</p>`}`;
   } else {
-    const val = a => `${a[0]}, ${a[1]}`, L = (l, v, x = "") => `<li><span>${esc(l)}</span><b>${v}</b>${x}</li>`, tijd = d.ed && new Date(d.ed).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
-    b = `<ul class="uit">${g.team ? teams().map(t => L(t.name, val(PL[d.pl?.[t.id]] || PL.mid))).join("") : P.map(p => id === "chwazi" ? L(nm(p), p === d.win ? "Winnaar, 0" : "+1") : L(nm(p), id === "rechts" ? (d.pen?.[p] ? "+" + d.pen[p] : "0") : val(id === "splitg" ? G[d.g?.[p] || "nee"] : R[d.rl?.[p] || "gewonnen"]), pic(p))).join("")}</ul>
-     <p class="hint">Ingevuld door ${mine ? "jou" : esc(nm(d.by))}.${tijd ? ` Aangepast om ${tijd}.` : ""}</p>${mine ? `<button class="link" data-fix="${h}">Uitslag aanpassen</button>` : ""}`;
+    const val = a => a ? `${a[0]}, ${a[1]}` : "nog niets", L = (l, v, x = "") => `<li><span>${esc(l)}</span><b>${v}</b>${x}</li>`, tijd = d.ed && new Date(d.ed).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+    b = `<ul class="uit">${g.team ? teams().map(t => L(t.name, val(PL[d.pl?.[t.id]]))).join("") : P.map(p => id === "chwazi" ? L(nm(p), !d.win ? "nog niets" : p === d.win ? "Winnaar, 0" : "+1") : L(nm(p), id === "rechts" ? (d.pen?.[p] ? "+" + d.pen[p] : "0") : val(id === "splitg" ? G[d.g?.[p] || "nee"] : R[d.rl?.[p]]), pic(p))).join("")}</ul>
+     ${vast ? "" : `<p class="wieinvult" aria-live="polite"><b>${esc(nm(wie))} vult dit nu in${S["bezig:" + h].van ? `, overgenomen van ${esc(nm(S["bezig:" + h].van))}` : ""}.</b> Jij kijkt live mee.</p>${stil(h) ? (ask === "over" ? `<div class="confirm"><p>Alleen doen als ${esc(nm(wie))} niet meer kan invullen. Iedereen ziet dat jij het overneemt.</p><button class="sec" data-over="${h}">Ja, ik neem het over</button><button class="link" data-ask="">Terug</button></div>` : `<button class="link" data-ask="over">Overnemen van ${esc(nm(wie))}</button>`) : ""}`}
+     ${vast ? `<p class="hint">Ingevuld door ${mine ? "jou" : esc(nm(d.by))}.${tijd ? ` Aangepast om ${tijd}.` : ""}</p>${mine ? `<button class="link" data-fix="${h}">Uitslag aanpassen</button>` : ""}` : ""}`;
   }
   const foto = id === "splitg" ? `<button class="sec" data-shoot="photo:g:${me}">${S["photo:g:" + me] ? "Nieuwe foto maken" : "Maak foto van je glas"}</button>` : "";
   return `<section class="mini">${fit(g.n, "h2")}<p>${g.u}</p>${foto}${b}</section>`;
@@ -347,6 +355,7 @@ function setScene(ready, inGame) {
 /* ---------- render en acties ---------- */
 let lastHtml = "";
 function render() {
+  if (Store.isOpen() && me) deelKlad();
   const st = Store.status(), N = $("#net");
   N.hidden = !(Store.demo || !st.online || st.wait > 0 && !st.online);
   N.textContent = Store.demo ? "Oefenmodus. Scores blijven op deze telefoon." : st.wait ? "Geen verbinding. Je score staat klaar en gaat vanzelf mee." : "Geen verbinding. Ik probeer het opnieuw.";
@@ -405,12 +414,17 @@ document.addEventListener("click", e => {
     const [h, n] = d.score.split("|").map(Number); hole = h; edit = null; busy = true; top();
     Store.put(`score:${me}:${h}`, { n }); Liq.drain(n || 1).then(() => { if (scene === "leeg") busy = false }); return;
   }
-  const kladje = (h, f) => { const o = draft(h); if (o === S["mini:" + h]) return; f(o); Store.wr("kladje:" + h, o); render() };
+  const kladje = (h, f) => {
+    if (!mijn(h)) return; const o = draft(h); f(o); o.at = Date.now(); Store.wr("kladje:" + h, o);
+    if (!fixed(h) && !bezig(h)) Store.put("bezig:" + h, { p: me, at: Date.now() }, true);
+    deelKlad(); render();
+  };
+  if (d.over) { const h = +d.over, van = bezig(h); ask = null; if (fixed(h) || !stil(h)) return render(); Store.wr("kladje:" + h, null); drafts[h] = { ...kopie(S["klad:" + h]), at: Date.now() }; return Store.put("bezig:" + h, { p: me, van, at: Date.now() }) }
   if (d.set) { const [h, k, v] = d.set.split("|"), [a, b] = k.split("."); return kladje(+h, o => b == null ? o[a] = v : (o[a] ??= {})[b] = v) }
   if (d.pen) { const [h, p, v] = d.pen.split("|"); return kladje(+h, o => { o.pen ??= {}; o.pen[p] = Math.max(0, (o.pen[p] || 0) + +v) }) }
   if (d.fix) { fix = +d.fix; delete drafts[fix]; Store.wr("kladje:" + fix, null); return render() }
   if (d.lock) {
-    const h = +d.lock, o = draft(h), oud = fixed(h); if (!compleet(h) || oud && res(h).by !== me) return;
+    const h = +d.lock, oud = fixed(h); if (!mijn(h) || !compleet(h) || oud && res(h).by !== me) return; const o = kopie(draft(h)); delete o.at;
     fix = 0; Store.wr("kladje:" + h, null); delete drafts[h]; Store.put("mini:" + h, oud ? { ...o, ed: Date.now() } : { ...o, by: me }, !oud); return top();
   }
   if ("finale" in d) { ask = null; return Store.put("finale", { at: Date.now() }, true) }
@@ -418,4 +432,5 @@ document.addEventListener("click", e => {
   if ("close" in d) { tab = "stand"; closeFull(); return top() }
   if ("share" in d) return share();
 });
+setInterval(() => { if (!document.hidden && !full && Store.isOpen() && tab === "spelen") render() }, 2e4);
 Store.start(render);
