@@ -52,7 +52,8 @@ function own(p, h) { // minigamepunten van één speler
   if (g === "chwazi") return d.win && d.win !== p ? 1 : 0;
   return 0;
 }
-const placePts = pl => pl === "best" ? 0 : pl === "last" ? (teams().length > 2 ? 2 : 1) : pl === "mid" ? 1 : 0;
+const plek = v => /^[1-9]$/.test(v); // plek 1, 2, 3 ... geeft 0, 1, 2 ... punten. best/mid/last staat alleen nog in eerder gespeelde holes
+const placePts = pl => plek(pl) ? pl - 1 : pl === "best" ? 0 : pl === "last" ? (teams().length > 2 ? 2 : 1) : pl === "mid" ? 1 : 0;
 const teamMini = (t, h) => placePts(res(h).pl?.[t.id]);
 function teamHole(t, h) {
   const s = t.m.reduce((a, p) => a + pts(pulls(p, h) ?? MISS) + own(p, h), 0);
@@ -165,16 +166,17 @@ const stil = h => Date.now() - Math.max(S["bezig:" + h]?.at || 0, S["klad:" + h]
 function deelKlad() { // stuur mijn invoer door zodra vaststaat dat ik de invuller ben
   for (let h = 2; h <= 9; h++) if (bezig(h) === me && !fixed(h) && drafts[h]?.at && drafts[h].at !== S["klad:" + h]?.at) return Store.put("klad:" + h, kopie(drafts[h]));
 }
-const compleet = h => { const g = game(h), d = draft(h); return GAMES[g].team ? teams().every(t => d.pl?.[t.id]) : g === "roulette" ? inTeam().every(p => d.rl?.[p]) : g === "chwazi" ? !!d.win : true };
+const compleet = h => { const g = game(h), d = draft(h); return GAMES[g].team ? teams().every(t => plek(d.pl?.[t.id])) : g === "roulette" ? inTeam().every(p => d.rl?.[p]) : g === "chwazi" ? !!d.win : true };
 function mini(h) {
   const id = game(h); if (!id) return "";
   const g = GAMES[id], vast = fixed(h), d = draft(h), mine = res(h).by === me, open = mijn(h), wie = bezig(h), n = teams().length, nm = p => player(p)?.name || "iemand", P = inTeam();
-  const PL = { best: ["Beste", "0"], mid: ["Midden", "+1"], last: ["Laatste", n > 2 ? "+2" : "+1"] }, G = { nee: ["Niet mee", "0"], mis: ["Mislukt", "0"], ja: ["Gelukt", "−3"] }, R = { gewonnen: ["Gewonnen", "0"], verloren: ["Verloren", "+1"] };
+  const RANG = Object.fromEntries(teams().map((_, i) => [i + 1, [i + 1 + "e", i ? "+" + i : "0"]]));
+  const PL = { ...RANG, best: ["Beste", "0"], mid: ["Midden", "+1"], last: ["Laatste", n > 2 ? "+2" : "+1"] }, G = { nee: ["Niet mee", "0"], mis: ["Mislukt", "0"], ja: ["Gelukt", "−3"] }, R = { gewonnen: ["Gewonnen", "0"], verloren: ["Verloren", "+1"] };
   const pic = p => id === "splitg" && S["photo:g:" + p] ? `<img class="gphoto" src="${esc(S["photo:g:" + p].src)}" alt="Guinness van ${esc(nm(p))}">` : "";
-  const row = (l, b, x = "") => `<div class="row"><span>${esc(l)}</span>${b}${x}</div>`, kies = (o, attr, v) => seg(Object.entries(o).filter(([k]) => k !== "mid" || n > 2).map(([k, a]) => [a[0], `data-set="${h}|${attr}|${k}"`, v === k, a[1]]));
+  const row = (l, b, x = "") => `<div class="row"><span>${esc(l)}</span>${b}${x}</div>`, kies = (o, attr, v) => seg(Object.entries(o).map(([k, a]) => [a[0], `data-set="${h}|${attr}|${k}"`, v == k, a[1]]));
   let b = "";
   if (open) {
-    if (g.team) b = `<p><b>${n > 2 ? "Kies het beste en het laatste team. De rest krijgt vanzelf Midden." : "Kies het team dat won."}</b>${n > 2 ? " Bij gelijkspel geef je teams dezelfde plek." : ""}</p>` + teams().map(t => row(t.name, kies(PL, "pl." + t.id, d.pl?.[t.id]))).join("");
+    if (g.team) b = `<p><b>Geef elk team een plek.</b> Bij gelijkspel geef je teams dezelfde plek.</p>` + teams().map(t => row(t.name, kies(RANG, "pl." + t.id, d.pl?.[t.id]))).join("");
     else if (id === "splitg") b = P.map(p => row(nm(p), kies(G, "g." + p, d.g?.[p] || "nee"), pic(p))).join("");
     else if (id === "roulette") b = P.map(p => row(nm(p), kies(R, "rl." + p, d.rl?.[p]))).join("");
     else b = `<p><b>Wie won?</b></p><div class="names pick">${P.map(p => `<button data-set="${h}|win|${esc(p)}" aria-pressed="${d.win === p}">${esc(nm(p))}</button>`).join("")}</div>`;
@@ -450,9 +452,9 @@ document.addEventListener("click", e => {
   if (d.set) { const [h, k, v] = d.set.split("|"), [a, b] = k.split("."); return kladje(+h, o => {
     if (b == null) return o[a] = v;
     (o[a] ??= {})[b] = v; if (a !== "pl") return;
-    const T = teams().map(t => t.id), leeg = T.filter(t => !o.pl[t]), heeft = x => T.some(t => o.pl[t] === x); // vul de rest zelf aan
-    if (T.length === 2 && leeg.length) o.pl[leeg[0]] = v === "best" ? "last" : "best";
-    else if (heeft("best") && heeft("last")) leeg.forEach(t => o.pl[t] = "mid");
+    const T = teams().map(t => t.id); T.forEach(t => { if (!plek(o.pl[t])) delete o.pl[t] });
+    const leeg = T.filter(t => !o.pl[t]), over = T.map((_, i) => String(i + 1)).filter(x => !T.some(t => o.pl[t] === x));
+    if (leeg.length === 1 && over.length === 1) o.pl[leeg[0]] = over[0]; // het laatste team krijgt vanzelf de plek die over is
   }) }
   if (d.fix) { fix = +d.fix; delete drafts[fix]; Store.wr("kladje:" + fix, null); return render() }
   if (d.lock) {
@@ -478,7 +480,7 @@ function botStap() { // één handeling per keer, alleen op de telefoon die de t
     const nu = lijst.find(k => (id === "chwazi" ? o.win : o[vak]?.[k]) == null);
     if (nu != null) return zet(() => {
       if (id === "chwazi") return o.win = P[rnd(P.length)];
-      (o[vak] ??= {})[nu] = GAMES[id].team ? (nu === T[0].id ? "best" : nu === T.at(-1).id ? "last" : "mid") : id === "splitg" ? ["nee", "mis", "ja"][rnd(3)] : ["gewonnen", "verloren"][rnd(2)];
+      (o[vak] ??= {})[nu] = GAMES[id].team ? String(T.findIndex(t => t.id === nu) + 1) : id === "splitg" ? ["nee", "mis", "ja"][rnd(3)] : ["gewonnen", "verloren"][rnd(2)];
     });
     delete o.at; return Store.put("mini:" + h, { ...o, by: bot }, true);
   }
