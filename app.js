@@ -110,9 +110,26 @@ function start() {
     ${Liq.asks ? `<p>Je telefoon vraagt zo om beweging. Zeg ja, dan klotst je glas mee.</p>` : ""}
     ${ps.length ? `<button class="link" data-ask="wie">Ik had mijn naam al ingevuld</button>` : ""}</div>`;
 }
+const VANAF = 4; // een nieuw team kan instappen als deze hole klaar is
+const los = () => players().filter(p => !inTeam().includes(p.id)); // wel een naam, nog geen team
+const instap = k => Math.floor(Math.max(...teams().map(t => total(t, k))) + 1e-9) + 1; // één punt slechter dan het laatste team
 function late() {
-  return `<div class="start">${fit("Teams zijn al gemaakt")}<p>Sluit aan bij een team. De app rekent de teamscore dan om naar twee spelers.${done() ? ` Je krijgt ${MISS} strafpunten per hole die je hebt gemist.` : ""}</p>
+  const k = done(), maat = los().filter(p => p.id !== me);
+  const nieuw = k < VANAF ? `<p>Een nieuw team kan instappen zodra hole ${VANAF} klaar is.</p>`
+    : maat.length ? `<p>Jullie beginnen bij hole ${Math.min(9, k + 1)}, onderaan met ${instap(k)} punten. Eén telefoon is genoeg om het team te maken.</p>${maat.map(p => `<button class="big" data-duo="${esc(p.id)}">Vorm een team met ${esc(p.name)}</button>`).join("")}`
+    : `<p>Wacht tot je teamgenoot op zijn eigen telefoon zijn naam heeft ingevuld. Dan kun je hem hier kiezen.</p>`;
+  return `<div class="start">${fit("Nieuw team")}${nieuw}<p class="lucht">Of sluit aan bij een team dat al speelt. De app rekent de teamscore dan om naar twee spelers.${k ? ` Je krijgt ${MISS} strafpunten per hole die je hebt gemist.` : ""}</p>
     <div class="names pick">${teams().map(t => `<button data-late="${t.id}">${esc(t.name)}</button>`).join("")}</div></div>`;
+}
+function nieuwTeam(maat) { // alles staat in gewone scores en in de volgorde van het rad, dus telefoons met een oudere versie tonen het ook goed
+  const k = done(), vrij = los(), duo = vrij.filter(p => p.id === me || p.id === maat).map(p => p.id);
+  if (k < VANAF || duo.length < 2) return render();
+  if (!Store.status().online) return alert("Je hebt nu geen verbinding. Probeer het zo opnieuw.");
+  const o = S.spin.order.filter(player), n = 2 * k; let rest = instap(k);
+  for (let h = 1; h <= k; h++) for (const p of duo) rest -= own(p, h);
+  for (let i = 0; i < n; i++) Store.put(`score:${duo[i % 2]}:${(i >> 1) + 1}`, { n: Math.floor(rest / n) + (i < rest % n ? 1 : 0), s: 1 }); // eerst de scores, dan pas het team
+  if (o.length % 2) { const p = o.pop(); Store.put("player:" + p, { ...player(p), team: o.length / 2 - 1 }) } // derde man blijft in zijn eigen team
+  Store.put("spin", { ...S.spin, order: [...o, ...duo] });
 }
 const isBot = p => TEST && /^bot\d$/.test(p);
 const gereed = p => !!S["klaar:" + p]?.ok;
@@ -396,6 +413,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset, top = () => scrollTo(0, 0);
   if ("ask" in d) { ask = d.ask || null; document.activeElement?.blur(); return render() }
   if (d.iam) return setMe(d.iam);
+  if (d.duo) return nieuwTeam(d.duo);
   if (d.late) { // wie later komt, krijgt strafpunten voor gemiste holes, zodat niets opnieuw op slot gaat
     const k = done(); for (let h = 1; h <= k; h++) Store.put(`score:${me}:${h}`, { n: MISS, s: 1 });
     return Store.put("player:" + me, { ...player(me), team: +d.late });
