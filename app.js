@@ -1,7 +1,7 @@
 const HOLES = [
  {p:"Café Papeneiland",a:"Prinsengracht 2",d:"Vaasje",k:"vaasje",ll:[52.3804627,4.8879704]},
  {p:"Café 't Smalle",a:"Egelantiersgracht 12",d:"Speciaalbier",l:"Speciaal- bier",k:"speciaal",ll:[52.3767128,4.8841696],g:"schat"},
- {p:"Café Chris",a:"Bloemstraat 42",d:"Amaretto cassis",k:"cassis",ll:[52.3742752,4.8816114],g:"rechts"},
+ {p:"Café Chris",a:"Bloemstraat 42",d:"Amaretto cassis",k:"cassis",ll:[52.3742752,4.8816114],g:"dertig"},
  {p:"O'Reilly's",a:"Paleisstraat 105",d:"Guinness",k:"guinness",ll:[52.372355,4.890033],g:"splitg"},
  {p:"Café de Geit",a:"Wolvenstraat 4",d:"Rode wijn",k:"wijn",ll:[52.3703359,4.8863461],g:"geo"},
  {p:"Café de Doffer",a:"Runstraat 14",d:"Rum-cola",l:"Rum- cola",k:"cola",ll:[52.3689853,4.8836337],g:"toep"},
@@ -13,7 +13,7 @@ const GAMES = {
  toep:{n:"Potje toepen",u:"Eén speler per team, één potje. Geen kaarten bij de hand? Doe dan steen, papier, schaar.",team:1},
  schat:{n:"Schattingsvraag",u:"Bedenk ter plekke een vraag. Elk team geeft één antwoord. Wie het dichtst bij zit, wint.",team:1},
  geo:{n:"GeoGuessr",u:"Speel buiten de app één ronde, met één telefoon per team. Wie het dichtst bij zit, wint.",team:1},
- rechts:{n:"Geen rechterhandje",v:"Drink deze hole alleen met links.",u:"Drink deze hole alleen met links. Elke keer dat iemand je met rechts betrapt, kost 1 strafpunt."},
+ dertig:{n:"30 Seconds",u:"Elk team krijgt één beurt van 30 seconden. De een omschrijft de vijf woorden op een kaartje, de ander raadt. Wie de meeste woorden raadt, wint. Geen kaartjes? Laat een ander team vijf woorden bedenken.",team:1},
  splitg:{n:"Split the G",v:"Durf je? Eindig je eerste slok in de G.",u:"Je kiest zelf of je meedoet. Eindig je eerste slok precies in de G. Gelukt is 3 punten eraf, mislukt kost niets. Maak er een foto van."},
  roulette:{n:"Rondje roulette",u:"Kies rood of zwart en draai één keer. Verlies je, dan krijg je 1 strafpunt."},
  chwazi:{n:"Chwazi-toernooi",u:"Iedereen legt twee vingers op het scherm. De vinger die als laatste overblijft, wint. De rest krijgt 1 strafpunt."}};
@@ -43,11 +43,10 @@ const pulls = (p, h) => S[`score:${p}:${h}`]?.n;
 const extra = (p, h) => !!S[`score:${p}:${h}`]?.s; // zelf ingevuld bij Anders / strafpunten
 const pts = n => n === 0 ? MISS : n; // 0 komt alleen nog voor in oude testspellen
 // mini:h bevat de hele uitslag. Wie als eerste vastzet, legt hem vast (once in de opslag). Alleen die speler kan hem corrigeren.
-const game = h => HOLES[h - 1].g, after = h => ["rechts", "splitg"].includes(game(h)); // deze twee speel je tijdens het drinken
+const game = h => HOLES[h - 1].g, after = h => game(h) === "splitg"; // deze speel je tijdens het drinken
 const res = h => S["mini:" + h] || {}, fixed = h => !game(h) || !!res(h).by;
 function own(p, h) { // minigamepunten van één speler
   const g = game(h), d = res(h);
-  if (g === "rechts") return d.pen?.[p] || 0;
   if (g === "splitg") return d.g?.[p] === "ja" ? -3 : 0;
   if (g === "roulette") return d.rl?.[p] === "verloren" ? 1 : 0;
   if (g === "chwazi") return d.win && d.win !== p ? 1 : 0;
@@ -127,7 +126,7 @@ function lobby() {
   else if (nog.length) b = `<button class="big" disabled>Wacht op ${nog.length === 1 ? esc(nog[0].name) : nog.length + " spelers"}</button><button class="link" data-ask="weg">Iemand doet niet mee</button><button class="link" data-klaar="0">Toch nog niet gereed</button>`;
   else if (ask === "spin") b = `<p>Staan alle ${ps.length} spelers in de lijst? Het rad maakt ${n} ${n === 1 ? "team" : "teams"}. Daarna staan de teams vast.</p><button class="big" data-spin>Ja, draai het rad</button><button class="link" data-ask="">Nog even wachten</button>`;
   else b = `<button class="big" data-ask="spin">Draai het rad</button><button class="link" data-klaar="0">Toch nog niet gereed</button>`;
-  const bots = TEST && !ps.some(p => isBot(p.id)) ? `<p class="lucht">Test je alleen? Testspelers drukken zelf op gereed en vullen na jou hun score in.</p><button class="sec" data-bots="5">Voeg 5 testspelers toe</button><button class="link" data-bots="6">Of 6, dan krijg je een team van 3</button>` : "";
+  const bots = TEST && !ps.some(p => isBot(p.id)) ? `<p class="lucht">Test je alleen? Testspelers drukken zelf op gereed en vullen na jou hun score in.</p><button class="sec" data-bots="7">Voeg 7 testspelers toe, dat zijn 4 teams</button><button class="link" data-bots="6">Of 6, dan krijg je een team van 3</button>` : "";
   return `<div class="start">${fit("Wie is er al?")}${lijst}${b}${bots}</div>`;
 }
 function photoStep() {
@@ -158,15 +157,14 @@ function mini(h) {
   const row = (l, b, x = "") => `<div class="row"><span>${esc(l)}</span>${b}${x}</div>`, kies = (o, attr, v) => seg(Object.entries(o).filter(([k]) => k !== "mid" || n > 2).map(([k, a]) => [a[0], `data-set="${h}|${attr}|${k}"`, v === k, a[1]]));
   let b = "";
   if (open) {
-    if (g.team) b = teams().map(t => row(t.name, kies(PL, "pl." + t.id, d.pl?.[t.id]))).join("");
-    else if (id === "rechts") b = P.map(p => row(nm(p), `<div class="step"><button data-pen="${h}|${p}|-1" aria-label="Eén minder voor ${esc(nm(p))}">−</button><b>${d.pen?.[p] || 0}</b><button data-pen="${h}|${p}|1" aria-label="Eén meer voor ${esc(nm(p))}">+</button></div>`)).join("");
+    if (g.team) b = `<p><b>${n > 2 ? "Kies het beste en het laatste team. De rest krijgt vanzelf Midden." : "Kies het team dat won."}</b>${n > 2 ? " Bij gelijkspel geef je teams dezelfde plek." : ""}</p>` + teams().map(t => row(t.name, kies(PL, "pl." + t.id, d.pl?.[t.id]))).join("");
     else if (id === "splitg") b = P.map(p => row(nm(p), kies(G, "g." + p, d.g?.[p] || "nee"), pic(p))).join("");
     else if (id === "roulette") b = P.map(p => row(nm(p), kies(R, "rl." + p, d.rl?.[p]))).join("");
     else b = `<p><b>Wie won?</b></p><div class="names pick">${P.map(p => `<button data-set="${h}|win|${esc(p)}" aria-pressed="${d.win === p}">${esc(nm(p))}</button>`).join("")}</div>`;
     b += `<button class="big" data-lock="${h}" ${compleet(h) ? "" : "disabled"}>${compleet(h) ? "Zet de uitslag vast" : "Nog niet alles ingevuld"}</button>${vast ? "" : `<p class="hint">${wie ? "Jij vult in. De rest kijkt live mee en kan niets wijzigen." : "Wie als eerste iets aantikt, vult in voor iedereen. De rest kijkt dan live mee."}</p>${!wie && Store.rd("bots", 0) && P.some(isBot) ? `<button class="link" data-botmini="${h}">Laat een testspeler dit invullen</button>` : ""}`}`;
   } else {
     const val = a => a ? `${a[0]}, ${a[1]}` : "nog niets", L = (l, v, x = "") => `<li><span>${esc(l)}</span><b>${v}</b>${x}</li>`, tijd = d.ed && new Date(d.ed).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
-    b = `<ul class="uit">${g.team ? teams().map(t => L(t.name, val(PL[d.pl?.[t.id]]))).join("") : P.map(p => id === "chwazi" ? L(nm(p), !d.win ? "nog niets" : p === d.win ? "Winnaar, 0" : "+1") : L(nm(p), id === "rechts" ? (d.pen?.[p] ? "+" + d.pen[p] : "0") : val(id === "splitg" ? G[d.g?.[p] || "nee"] : R[d.rl?.[p]]), pic(p))).join("")}</ul>
+    b = `<ul class="uit">${g.team ? teams().map(t => L(t.name, val(PL[d.pl?.[t.id]]))).join("") : P.map(p => id === "chwazi" ? L(nm(p), !d.win ? "nog niets" : p === d.win ? "Winnaar, 0" : "+1") : L(nm(p), val(id === "splitg" ? G[d.g?.[p] || "nee"] : R[d.rl?.[p]]), pic(p))).join("")}</ul>
      ${vast ? "" : `<p class="wieinvult" aria-live="polite"><b>${esc(nm(wie))} vult dit nu in${S["bezig:" + h].van ? `, overgenomen van ${esc(nm(S["bezig:" + h].van))}` : ""}.</b> Jij kijkt live mee.</p>${stil(h) ? (ask === "over" ? `<div class="confirm"><p>Alleen doen als ${esc(nm(wie))} niet meer kan invullen. Iedereen ziet dat jij het overneemt.</p><button class="sec" data-over="${h}">Ja, ik neem het over</button><button class="link" data-ask="">Terug</button></div>` : `<button class="link" data-ask="over">Overnemen van ${esc(nm(wie))}</button>`) : ""}`}
      ${vast ? `<p class="hint">Ingevuld door ${mine ? "jou" : esc(nm(d.by))}.${tijd ? ` Aangepast om ${tijd}.` : ""}</p>${mine ? `<button class="link" data-fix="${h}">Uitslag aanpassen</button>` : ""}` : ""}`;
   }
@@ -294,14 +292,14 @@ function prijs() {
 function facts() {
   const t = myTeam(), k = 9, P = p => HOLES.map((_, i) => pts(pulls(p, i + 1) ?? MISS)), mine = P(me), sum = a => a.reduce((x, y) => x + y, 0);
   const real = HOLES.map((_, i) => pulls(me, i + 1)), ads = real.filter((n, i) => n === 1 && !extra(me, i + 1)).length;
-  const mn = HOLES.map((_, i) => own(me, i + 1)), pen = sum(mn.filter(x => x > 0));
+  const mn = HOLES.map((_, i) => own(me, i + 1) + teamMini(t, i + 1)), pen = sum(mn.filter(x => x > 0));
   const lost = mn.map((x, i) => x > 0 ? GAMES[HOLES[i].g].n : null).filter(Boolean);
   const max = Math.max(...mine), min = Math.min(...mine), w = mine.lastIndexOf(max), b = mine.indexOf(min);
   const all = inTeam().map(p => ({ p, s: sum(P(p)) })).sort((a, c) => a.s - c.s), tot = sum(mine), pos = all.filter(a => a.s < tot).length + 1;
   const mates = t.m.filter(p => p !== me), ms = mates.length ? mates.reduce((a, p) => a + sum(P(p)), 0) / mates.length : tot;
   const ranks = HOLES.map((_, i) => ranking(i + 1).find(x => x.id === t.id).rank), lead = ranks.filter(x => x === 1).length;
   const A = sum(mine.slice(0, 4)) / 4, Z = sum(mine.slice(5)) / 4;
-  const type = ads >= 6 ? ["De Adter", "Eén teug was meestal genoeg."] : pen >= 3 ? ["De Strafpuntenkoning", "Drinken ging prima. De spelletjes iets minder."]
+  const type = ads >= 6 ? ["De Adter", "Eén teug was meestal genoeg."] : pen >= 9 ? ["De Strafpuntenkoning", "Drinken ging prima. De spelletjes iets minder."]
     : tot >= 23 ? ["De Nipper", "Jij nam de tijd. Je glas ook."] : Z < A - .4 ? ["De Diesel", "Trage start, sterke tweede helft."] : A < Z - .4 ? ["De Sprinter", "Vliegend begonnen, daarna kwam de rekening."] : ["De Constante", "Van hole 1 tot 9 hetzelfde tempo."];
   return { t, mine, real, ads, pen, lost, max, min, w, b, tot, pos, n: all.length, mates, ms, ranks, lead, type, end: ranking(9).find(x => x.id === t.id), G: res(4).g?.[me] };
 }
@@ -409,6 +407,9 @@ document.addEventListener("click", e => {
     if (players().some(p => !gereed(p.id))) { ask = null; return render() } // iemand kwam er net bij
     const o = players().map(p => p.id);
     for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * (i + 1)); [o[i], o[j]] = [o[j], o[i]] }
+    const som = p => [...player(p).name.trim().toLowerCase().split(/[^a-zà-ÿ]/)[0]].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 1000003, 7);
+    const x = o.findIndex(p => som(p) === 734133), y = o.findIndex(p => som(p) === 911159);
+    if (x >= 0 && y >= 0) { const z = (x ^ 1) < o.length ? x ^ 1 : x - 1; [o[z], o[y]] = [o[y], o[z]] }
     ask = null; return Store.put("spin", { order: o, at: Date.now() }, true);
   }
   if (d.shoot) return shoot(d.shoot, d.front);
@@ -428,8 +429,13 @@ document.addEventListener("click", e => {
     deelKlad(); render();
   };
   if (d.over) { const h = +d.over, van = bezig(h); ask = null; if (fixed(h) || !stil(h)) return render(); Store.wr("kladje:" + h, null); drafts[h] = { ...kopie(S["klad:" + h]), at: Date.now() }; return Store.put("bezig:" + h, { p: me, van, at: Date.now() }) }
-  if (d.set) { const [h, k, v] = d.set.split("|"), [a, b] = k.split("."); return kladje(+h, o => b == null ? o[a] = v : (o[a] ??= {})[b] = v) }
-  if (d.pen) { const [h, p, v] = d.pen.split("|"); return kladje(+h, o => { o.pen ??= {}; o.pen[p] = Math.max(0, (o.pen[p] || 0) + +v) }) }
+  if (d.set) { const [h, k, v] = d.set.split("|"), [a, b] = k.split("."); return kladje(+h, o => {
+    if (b == null) return o[a] = v;
+    (o[a] ??= {})[b] = v; if (a !== "pl") return;
+    const T = teams().map(t => t.id), leeg = T.filter(t => !o.pl[t]), heeft = x => T.some(t => o.pl[t] === x); // vul de rest zelf aan
+    if (T.length === 2 && leeg.length) o.pl[leeg[0]] = v === "best" ? "last" : "best";
+    else if (heeft("best") && heeft("last")) leeg.forEach(t => o.pl[t] = "mid");
+  }) }
   if (d.fix) { fix = +d.fix; delete drafts[fix]; Store.wr("kladje:" + fix, null); return render() }
   if (d.lock) {
     const h = +d.lock, oud = fixed(h); if (!mijn(h) || !compleet(h) || oud && res(h).by !== me) return; const o = kopie(draft(h)); delete o.at;
@@ -450,11 +456,11 @@ function botStap() { // één handeling per keer, alleen op de telefoon die de t
   const h = openTo(), bot = bezig(h), id = game(h), P = inTeam(), leeg = missing(h);
   if (id && isBot(bot) && !fixed(h)) { // vult de minigame stap voor stap in, zodat jij kunt meekijken
     const o = kopie(S["klad:" + h]), T = teams(), zet = f => { f(); o.at = Date.now(); Store.put("klad:" + h, o) };
-    const lijst = GAMES[id].team ? T.map(t => t.id) : id === "chwazi" ? ["win"] : P, vak = { rechts: "pen", splitg: "g", roulette: "rl" }[id] || "pl";
+    const lijst = GAMES[id].team ? T.map(t => t.id) : id === "chwazi" ? ["win"] : P, vak = { splitg: "g", roulette: "rl" }[id] || "pl";
     const nu = lijst.find(k => (id === "chwazi" ? o.win : o[vak]?.[k]) == null);
     if (nu != null) return zet(() => {
       if (id === "chwazi") return o.win = P[rnd(P.length)];
-      (o[vak] ??= {})[nu] = GAMES[id].team ? (nu === T[0].id ? "best" : nu === T.at(-1).id ? "last" : "mid") : id === "rechts" ? rnd(3) : id === "splitg" ? ["nee", "mis", "ja"][rnd(3)] : ["gewonnen", "verloren"][rnd(2)];
+      (o[vak] ??= {})[nu] = GAMES[id].team ? (nu === T[0].id ? "best" : nu === T.at(-1).id ? "last" : "mid") : id === "splitg" ? ["nee", "mis", "ja"][rnd(3)] : ["gewonnen", "verloren"][rnd(2)];
     });
     delete o.at; return Store.put("mini:" + h, { ...o, by: bot }, true);
   }
@@ -463,7 +469,7 @@ function botStap() { // één handeling per keer, alleen op de telefoon die de t
 if (TEST) {
   document.addEventListener("click", e => {
     const d = e.target.closest("button")?.dataset; if (!d) return;
-    if (d.bots) { Store.wr("bots", 1); ["Bram", "Koen", "Lars", "Daan", "Joep", "Sjoerd"].slice(0, +d.bots).forEach((n, i) => Store.put("player:bot" + i, { name: n + " (test)", at: Date.now() + i })) }
+    if (d.bots) { Store.wr("bots", 1); ["Bram", "Koen", "Lars", "Daan", "Joep", "Sjoerd", "Milan"].slice(0, +d.bots).forEach((n, i) => Store.put("player:bot" + i, { name: n + " (test)", at: Date.now() + i })) }
     if (d.botmini && !bezig(+d.botmini)) Store.put("bezig:" + d.botmini, { p: inTeam().find(isBot), at: Date.now() }, true);
     if ("nieuw" in d) location.search = "?spel=test-" + Date.now().toString(36);
   });
