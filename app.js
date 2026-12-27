@@ -466,6 +466,16 @@ document.addEventListener("click", e => {
   if ("close" in d) { tab = "stand"; closeFull(); return top() }
   if ("share" in d) return share();
 });
+function correctie() { // eenmalig op zondag 27 december: Timo en Loe van 16 naar 13 punten na hole 4, vanwege Split the G
+  if (Store.game !== "zondag" || !Store.isOpen() || !Store.status().online || S["corr:tl"] || done() < 4) return;
+  const t = teams().find(t => t.m.length === 2 && ["timo", "loe"].every(n => t.m.some(p => player(p).name.trim().toLowerCase() === n)));
+  if (!t || total(t, 4) !== 16) return;
+  let af = 3; const nieuw = [];
+  for (let h = 4; h && af; h--) for (const p of t.m) if (af && extra(p, h) && pulls(p, h) > 1) { nieuw.push([p, h, pulls(p, h) - 1]); af-- }
+  if (af) return;
+  Store.put("corr:tl", { at: Date.now() }); nieuw.forEach(([p, h, n]) => Store.put(`score:${p}:${h}`, { n, s: 1 }));
+}
+setInterval(correctie, 2500);
 setInterval(() => { if (!document.hidden && !full && Store.isOpen() && tab === "spelen") render() }, 2e4);
 /* ---------- testspelers, alleen bij ?spel=test ---------- */
 function botStap() { // één handeling per keer, alleen op de telefoon die de testspelers toevoegde
